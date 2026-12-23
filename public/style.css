@@ -1438,7 +1438,7 @@ html, body {
 }
 
 .text-input::placeholder {
-  color: rgba(22, 78, 99, 0.9);
+  color: rgba(148, 163, 184, 0.8);
   font-style: italic;
 }
 
@@ -2070,3 +2070,8 @@ input:checked + .slider:before {
   .header-actions { justify-content: flex-start; margin-left: 0; width: 100%; }
   .header-actions .hud-btn span:not(.hud-badge) { display: none; }
 }
+
+/* Sources under answers that were checked online */
+.answer-sources { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.15); font-size: 12px; }
+.answer-sources a { color: inherit; text-decoration: underline; overflow-wrap: anywhere; }
+.answer-sources iframe { width: 100%; height: 60px; border: 0; background: transparent; }

@@ -17,8 +17,9 @@ An intelligent, full-stack voice and text AI assistant inspired by Iron Man's JA
    - Real-time Speech-to-Text via Web Speech API (`SpeechRecognition`).
    - Natural Text-to-Speech playback of AI responses with customizable voice, cadence, and pitch.
 3. **Cognitive AI Brain (Google Gemini)**:
-   - High-speed natural language processing powered by the official `@google/genai` SDK (`gemini-3.7-flash`).
+   - High-speed natural language processing powered by the official `@google/genai` SDK (`gemini-3.8-flash`).
    - Custom Stark Industries persona: articulate, witty, polite, and concise for voice narration.
+   - Current questions (leaders, news, prices, sports) are looked up with Google Search each time, and the pages used are shown under the answer.
 4. **Persistent SQLite Conversation Memory**:
    - Zero-configuration file-based SQLite database (`jarvis.sqlite`).
    - Automatically stores every interaction with timestamps.

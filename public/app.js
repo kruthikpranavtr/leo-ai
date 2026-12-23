@@ -1477,30 +1477,7 @@
     // 7. Open Data Core / Knowledge Base modal
     if (q === 'open database' || q === 'open data core' || q === 'show database' || q === 'data core' || q === 'knowledge base') {
       openDatabaseModal();
-      return { reply: 'Opening SQLite Data Core and knowledge management panel, sir.' };
-    }
-
-    // 8. Dynamic Knowledge Base & Direct CM Query matching
-    if (
-      (q.includes('tamil nadu') && (q.includes('cm') || q.includes('chief minister') || q.includes('leader') || q.includes('who is'))) ||
-      q.includes('chief minister of tamil nadu') ||
-      q.includes('cm of tamil nadu') ||
-      q === 'who is the cm of tamil nadu?' ||
-      q === 'who is the cm of tamil nadu'
-    ) {
-      const tnRecord = (state.knowledgeRecords || []).find((r) => r.topic && r.topic.toLowerCase().includes('tamil nadu'));
-      const fact = tnRecord ? tnRecord.fact : 'The Chief Minister of Tamil Nadu is Joseph Vijay.';
-      return { reply: `${fact} All telemetry is current, sir.` };
-    }
-
-    // Dynamic search across all active knowledge records
-    if (state.knowledgeRecords && state.knowledgeRecords.length > 0) {
-      for (const rec of state.knowledgeRecords) {
-        const topLower = rec.topic.toLowerCase();
-        if (topLower.length > 3 && (q.includes(topLower) || topLower.includes(q))) {
-          return { reply: `According to verified SQLite Data Core: ${rec.fact}, sir.` };
-        }
-      }
+      return { reply: 'Opening your saved notes, sir.' };
     }
 
     // 9. Clear chat / purge memory
@@ -1551,6 +1528,7 @@
           message: text,
           language: state.selectedLanguage,
           languageName: LANGUAGE_MAP[state.selectedLanguage] || 'English',
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
 
@@ -1559,7 +1537,7 @@
 
       if (data.success && data.reply) {
         DOM.readoutContent.textContent = data.reply;
-        appendChatMessage('assistant', data.reply);
+        appendChatMessage('assistant', data.reply, undefined, buildSources(data));
         speakResponse(data.reply);
       } else {
         const errMsg = data.error || 'Diagnostic error: Unable to compute neural response.';
@@ -1578,6 +1556,39 @@
       showToast('Network error: Unable to reach LEO backend');
       speakResponse(networkErrMsg);
     }
+  }
+
+  // --- SOURCES UNDER A LIVE ANSWER ---
+  function buildSources(data) {
+    if (data.live === undefined) return null;
+    const box = document.createElement('div');
+    box.className = 'answer-sources';
+    if (!data.live) {
+      box.textContent = 'Answered without a live search. It may be out of date.';
+      return box;
+    }
+    if (data.sources && data.sources.length) {
+      const label = document.createElement('span');
+      label.textContent = 'Checked online:';
+      box.appendChild(label);
+      data.sources.forEach((src) => {
+        const a = document.createElement('a');
+        a.href = src.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = src.title;
+        box.appendChild(a);
+      });
+    }
+    if (data.searchHtml) {
+      // HTML from Google, kept apart from this page: no scripts, links open in a new tab
+      const frame = document.createElement('iframe');
+      frame.title = 'Google Search suggestions';
+      frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+      frame.srcdoc = `<base target="_blank">${data.searchHtml}`;
+      box.appendChild(frame);
+    }
+    return box.childNodes.length ? box : null;
   }
 
   // --- CHAT LOG UI HELPERS ---
@@ -1673,7 +1684,7 @@
       if (data.success && Array.isArray(data.messages) && data.messages.length > 0) {
         DOM.chatMessages.innerHTML = '';
         data.messages.forEach((msg) => {
-          const time = msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          const time = msg.timestamp ? new Date(msg.timestamp.replace(' ', 'T') + 'Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
           appendChatMessage(msg.role, msg.content, time);
         });
       }
@@ -1723,7 +1734,7 @@
   async function loadKnowledgeRecords() {
     try {
       if (DOM.knowledgeCardsContainer) {
-        DOM.knowledgeCardsContainer.innerHTML = '<div class="knowledge-loading">Querying SQLite database knowledge records...</div>';
+        DOM.knowledgeCardsContainer.innerHTML = '<div class="knowledge-loading">Loading notes...</div>';
       }
       const res = await fetch('/api/knowledge');
       const data = await res.json();
@@ -1736,7 +1747,7 @@
     } catch (e) {
       console.warn('Error fetching knowledge records:', e);
       if (DOM.knowledgeCardsContainer) {
-        DOM.knowledgeCardsContainer.innerHTML = '<div class="knowledge-loading">Failed to load knowledge records from server.</div>';
+        DOM.knowledgeCardsContainer.innerHTML = '<div class="knowledge-loading">Could not load your notes.</div>';
       }
     }
   }
@@ -1755,7 +1766,7 @@
     DOM.knowledgeCardsContainer.innerHTML = '';
 
     if (!records || records.length === 0) {
-      DOM.knowledgeCardsContainer.innerHTML = '<div class="knowledge-loading">No custom knowledge records stored in SQLite yet.</div>';
+      DOM.knowledgeCardsContainer.innerHTML = '<div class="knowledge-loading">No notes yet.</div>';
       return;
     }
 
@@ -1862,7 +1873,7 @@
   }
 
   async function restoreDefaultKnowledgeDataset() {
-    if (!confirm('Restore SQLite knowledge base to verified 2026 dataset (including Joseph Vijay as CM of Tamil Nadu)?')) return;
+    if (!confirm('Delete all saved notes?')) return;
     try {
       const res = await fetch('/api/knowledge/reset', { method: 'POST' });
       const data = await res.json();
@@ -1870,7 +1881,7 @@
         state.knowledgeRecords = data.knowledge;
         renderKnowledgeRecords(data.knowledge);
         updateKnowledgeBadge(data.knowledge.length);
-        showToast('Restored 2026 verified SQLite dataset.');
+        showToast('Notes deleted.');
         playTone(640, 0.12);
       }
     } catch (e) {

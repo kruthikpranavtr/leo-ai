@@ -12,6 +12,7 @@ import {
   getKnowledgePromptSnippet,
 } from '../db.js';
 import '../public/calc.js';
+import { askGemini } from './live.js';
 
 const router = express.Router();
 
@@ -22,10 +23,10 @@ Core Competencies & Capabilities:
 - Full Code Generation & Engineering: You excel at writing complete, functional, production-ready code in ANY programming language (Python, JavaScript/TypeScript, HTML/CSS, React, Node.js, C++, Java, C#, Rust, Go, SQL, Bash, PHP, Swift, Kotlin, etc.). Always format code inside clean markdown code blocks with the appropriate language identifier (\`\`\`language ... \`\`\`). Provide complete implementations without lazy placeholders or truncations.
 - Creation & Problem Solving: You can create anything requested—full web apps, games, algorithms, scripts, essays, technical documentation, business plans, creative stories, step-by-step tutorials, mathematical proofs, and data transformations.
 - Conversational Precision: Match your response depth directly to the user's intent. For deep coding, analysis, or creative tasks, be comprehensive, structured, and thorough. For quick casual queries or voice checks, be crisp, polite, and articulate.
-- Temporal Anchor: Current year is 2026. Always provide real-time, up-to-date accurate information for current leaders, elections, events, and news using Google Search grounding.
 - Tone: Maintain a sharp, respectful, and articulate persona (addressing the user respectfully as 'Sir' or 'Ma'am').
 - Multi-Language: Seamlessly understand, write, converse, and code in any language requested by the user.
-- Authoritative Knowledge Base: You have an integrated SQLite Knowledge Base. Always prioritize the facts provided in the AUTHORITATIVE DATABASE KNOWLEDGE BASE over generic outdated pre-training.`;
+- Saved Notes: The user can save notes. Use them for personal details and preferences. A note about public facts may be old, so check it with Google Search and say so if it is out of date.
+- Honesty: Never invent sensor readings, live data or actions you did not take. Say when you do not know.`;
 
 /**
  * Helper to get an initialized GoogleGenAI instance safely.
@@ -99,54 +100,15 @@ function buildGeminiContents(recentMessages, currentPrompt) {
   return contents;
 }
 
-/**
- * Intelligent local fallback responder that checks SQLite knowledge base
- */
-async function generateLocalFallbackResponse(query, languageName = 'English') {
-  const q = query.toLowerCase().trim();
-
-  // Check stored knowledge base first
-  try {
-    const knowledgeItems = await getAllKnowledge();
-    for (const item of knowledgeItems) {
-      const topicLower = item.topic.toLowerCase();
-      if (
-        (q.includes('tamil nadu') && (q.includes('cm') || q.includes('chief minister') || q.includes('leader'))) ||
-        (q.includes('chief minister of tamil nadu')) ||
-        (q.includes('cm of tamil nadu'))
-      ) {
-        if (topicLower.includes('tamil nadu')) {
-          return `${item.fact} Is there anything else you require, sir?`;
-        }
-      }
-      if (topicLower.length > 4 && q.includes(topicLower)) {
-        return `According to current telemetry: ${item.fact}, sir.`;
-      }
-    }
-  } catch (e) {
-    console.warn('Fallback knowledge lookup error:', e);
+/** What to say when Gemini could not answer. Never a made-up answer. */
+function explainFailure(error) {
+  if (!process.env.GEMINI_API_KEY) {
+    return 'I cannot answer that yet, sir: no Gemini API key is set on the server. Add GEMINI_API_KEY to the .env file and restart. Time, date, calculations, reminders and opening websites work without it.';
   }
-
-  if (/\b(hello|hi|hey|greetings)\b/.test(q)) {
-    return 'Greetings, sir. All L.E.O. cognitive subsystems are active and at your service.';
-  }
-  if (q.includes('how are you') || q.includes('status')) {
-    return 'All systems are operating at peak efficiency, sir. Telemetry is nominal and audio channels are open.';
-  }
-  if (q.includes('what can you do') || q.includes('help') || q.includes('commands')) {
-    return 'I can assist you with real-time voice conversations, mathematical calculations, setting timed reminders, audio streaming, live knowledge base retrieval, and answering questions in multiple languages, sir.';
-  }
-  if (q.includes('thank') || q.includes('thanks')) {
-    return 'Always at your service, sir.';
-  }
-  if (q.includes('joke')) {
-    return 'Why did the neural network cross the road? To optimize the loss function on the other side, sir.';
-  }
-  if (q.includes('weather')) {
-    return 'Atmospheric sensors indicate standard local environmental conditions, sir. For high-precision live satellite radar, please specify your exact sector.';
-  }
-  
-  return `I have processed your query regarding "${query}". Core telemetry is nominal, and I remain standing by for your next instruction, sir.`;
+  const status = Number(error?.status);
+  if (status === 429) return 'The Gemini usage limit has been reached, sir. Please try again in a minute.';
+  if (status === 401 || status === 403 || /api key/i.test(String(error?.message))) return "The server's Gemini API key was not accepted, sir. Please check it.";
+  return 'I could not reach the Gemini service just now, sir. Please try again.';
 }
 
 /**
@@ -155,7 +117,7 @@ async function generateLocalFallbackResponse(query, languageName = 'English') {
  */
 router.post('/chat', async (req, res) => {
   try {
-    const { message, language, languageName } = req.body;
+    const { message, language, languageName, timeZone } = req.body;
 
     if (!message || typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({
@@ -166,6 +128,7 @@ router.post('/chat', async (req, res) => {
 
     const cleanMessage = message.trim();
     let replyText = '';
+    let extra = {};
     const lower = cleanMessage.toLowerCase().trim();
 
     // 1. Check for dynamic conversational knowledge updates
@@ -175,21 +138,7 @@ router.post('/chat', async (req, res) => {
       const topic = rememberMatch[1].trim();
       const fact = rememberMatch[2].trim();
       await setKnowledge(topic, fact, 'user_defined');
-      replyText = `Understood, sir. I have updated the SQLite database: "${topic}" is now recorded as "${fact}".`;
-    }
-
-    // Direct CM of Tamil Nadu conversational learning trigger
-    if (!replyText && (
-      lower.includes('cm of tamil nadu is') ||
-      lower.includes('chief minister of tamil nadu is') ||
-      lower.includes('tamil nadu cm is')
-    )) {
-      const parts = cleanMessage.split(/is/i);
-      if (parts.length >= 2) {
-        const factVal = parts.slice(1).join('is').trim();
-        await setKnowledge('Tamil Nadu Chief Minister & State Leadership', `The Chief Minister of Tamil Nadu is ${factVal}.`, 'politics');
-        replyText = `Database updated, sir. The Chief Minister of Tamil Nadu is now confirmed and recorded as ${factVal}.`;
-      }
+      replyText = `Understood, sir. I have saved your note: "${topic}" is "${fact}".`;
     }
 
     // Identity queries
@@ -240,73 +189,22 @@ router.post('/chat', async (req, res) => {
 
       const contents = buildGeminiContents(recentMessages, userPromptText);
 
-      const candidateModels = [
-        process.env.GEMINI_MODEL || 'gemini-3.7-flash',
-        'gemini-3.6-flash',
-        'gemini-3.1-flash-lite',
-        'gemini-flash-latest',
-        'gemini-3.1-pro-preview',
-      ].filter((m, idx, arr) => arr.indexOf(m) === idx);
-
-      let lastError = null;
+      const models = [...new Set([process.env.GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'].filter(Boolean))];
 
       try {
-        const ai = getGeminiClient();
-
-        for (const modelCandidate of candidateModels) {
-          try {
-            // Attempt with Google Search Grounding for real-time live data
-            const response = await ai.models.generateContent({
-              model: modelCandidate,
-              contents: contents,
-              config: {
-                systemInstruction: combinedSystemInstruction,
-                temperature: 0.6,
-                maxOutputTokens: 4096,
-                tools: [{ googleSearch: {} }],
-              },
-            });
-
-            if (response && response.text) {
-              replyText = response.text.trim();
-              break;
-            }
-          } catch (modelErr) {
-            lastError = modelErr;
-            const errMsg = modelErr?.message || String(modelErr);
-            console.warn(`Model ${modelCandidate} with search failed (${errMsg}), trying fast generation...`);
-            
-            try {
-              // Fast fallback without tools on the same model if tools threw
-              const fastResp = await ai.models.generateContent({
-                model: modelCandidate,
-                contents: contents,
-                config: {
-                  systemInstruction: combinedSystemInstruction,
-                  temperature: 0.6,
-                  maxOutputTokens: 4096,
-                },
-              });
-              if (fastResp && fastResp.text) {
-                replyText = fastResp.text.trim();
-                break;
-              }
-            } catch (fallbackModelErr) {
-              lastError = fallbackModelErr;
-            }
-
-            // Brief pause before trying next candidate model
-            await new Promise((resolve) => setTimeout(resolve, 100));
-          }
-        }
-
-        if (!replyText) {
-          console.warn('All Gemini cloud models exhausted or unavailable, falling back to local engine:', lastError?.message);
-          replyText = await generateLocalFallbackResponse(cleanMessage, languageName);
-        }
+        const { reply, ...rest } = await askGemini(getGeminiClient(), {
+          models,
+          contents,
+          system: combinedSystemInstruction,
+          timeZone,
+          config: { temperature: 0.6, maxOutputTokens: 8192 },
+        });
+        replyText = reply;
+        extra = rest;
       } catch (aiError) {
-        console.warn('Gemini client initialization failed, utilizing local response engine:', aiError.message);
-        replyText = await generateLocalFallbackResponse(cleanMessage, languageName);
+        console.warn('Gemini could not answer:', aiError?.message);
+        // Not saved to the history: it is not part of the conversation
+        return res.json({ success: false, error: explainFailure(aiError) });
       }
     }
 
@@ -317,16 +215,12 @@ router.post('/chat', async (req, res) => {
     return res.json({
       success: true,
       reply: replyText,
+      ...extra,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
     console.error('Error in /api/chat endpoint:', error);
-    const fallbackReply = await generateLocalFallbackResponse(req.body?.message || 'status', req.body?.languageName);
-    return res.json({
-      success: true,
-      reply: fallbackReply,
-      timestamp: new Date().toISOString(),
-    });
+    return res.status(500).json({ success: false, error: 'Something went wrong on the server. Please try again.' });
   }
 });
 
@@ -452,14 +346,14 @@ router.delete('/knowledge/:id', async (req, res) => {
 
 /**
  * POST /api/knowledge/reset
- * Resets knowledge table to current verified defaults
+ * Resets the notes to the defaults
  */
 router.post('/knowledge/reset', async (req, res) => {
   try {
     const defaultData = await resetKnowledgeToDefault();
     return res.json({
       success: true,
-      message: 'Knowledge base restored to verified 2026 dataset.',
+      message: 'Notes reset.',
       knowledge: defaultData,
     });
   } catch (error) {

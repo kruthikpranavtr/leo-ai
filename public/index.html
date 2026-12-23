@@ -417,45 +417,43 @@
         <div class="modal-header">
           <div class="modal-title-wrap">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
-            <h3>SQLITE DATA CORE // KNOWLEDGE ENGINE</h3>
+            <h3>MY SAVED NOTES</h3>
           </div>
           <button class="modal-close-btn" id="btnCloseDatabase">&times;</button>
         </div>
 
         <div class="modal-body db-modal-body">
           <div class="db-modal-intro">
-            <span>Authoritative SQLite live knowledge base. Facts entered here are given top priority over generic AI pre-training.</span>
+            <span>Notes about you that L.E.O. should remember. Leaders, news and prices are looked up online, so you do not need to save them.</span>
           </div>
 
           <!-- Add / Update Knowledge Form -->
           <form class="knowledge-form" id="knowledgeForm">
             <div class="knowledge-form-header">
-              <span class="sub-heading">ADD / UPDATE VERIFIED KNOWLEDGE FACT</span>
+              <span class="sub-heading">ADD OR UPDATE A NOTE</span>
             </div>
             <div class="form-row-grid">
               <div class="form-group">
                 <label for="inputKnowledgeTopic">TOPIC / ENTITY</label>
-                <input type="text" id="inputKnowledgeTopic" class="hud-input" placeholder="e.g. Tamil Nadu Chief Minister" required>
+                <input type="text" id="inputKnowledgeTopic" class="hud-input" placeholder="e.g. My exam date" required>
               </div>
               <div class="form-group">
                 <label for="selectKnowledgeCat">CATEGORY</label>
                 <select id="selectKnowledgeCat" class="hud-select w-full">
-                  <option value="politics">Politics &amp; Leaders</option>
-                  <option value="general">General Current Data</option>
-                  <option value="temporal">Temporal Baseline</option>
-                  <option value="system">System &amp; Persona</option>
-                  <option value="custom">Custom User Fact</option>
+                  <option value="custom">Personal</option>
+                  <option value="general">General</option>
+                  <option value="system">How L.E.O. should answer</option>
                 </select>
               </div>
             </div>
             <div class="form-group">
-              <label for="inputKnowledgeFact">FACT DESCRIPTION / CURRENT VALUE</label>
-              <textarea id="inputKnowledgeFact" class="hud-textarea" rows="2" placeholder="e.g. The Chief Minister of Tamil Nadu is Joseph Vijay (TVK)." required></textarea>
+              <label for="inputKnowledgeFact">NOTE</label>
+              <textarea id="inputKnowledgeFact" class="hud-textarea" rows="2" placeholder="e.g. My semester exam starts on 12 January." required></textarea>
             </div>
             <div class="form-actions">
               <button type="submit" class="hud-btn btn-primary" id="btnSaveKnowledge">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                <span>COMMIT FACT TO SQLITE</span>
+                <span>SAVE NOTE</span>
               </button>
               <button type="button" class="hud-btn" id="btnResetKnowledgeForm">
                 <span>RESET FORM</span>
@@ -466,20 +464,20 @@
           <!-- Knowledge Records Display List -->
           <div class="knowledge-records-section">
             <div class="knowledge-records-header">
-              <span class="sub-heading">ACTIVE DATABASE RECORDS</span>
-              <span class="record-count-badge" id="recordCountBadge">3 Records</span>
+              <span class="sub-heading">SAVED NOTES</span>
+              <span class="record-count-badge" id="recordCountBadge">0 Records</span>
             </div>
             <div class="knowledge-cards-container" id="knowledgeCardsContainer">
               <!-- Dynamically populated from SQLite via JS -->
-              <div class="knowledge-loading">Querying SQLite database knowledge records...</div>
+              <div class="knowledge-loading">Loading notes...</div>
             </div>
           </div>
 
           <!-- Database Management Actions -->
           <div class="db-action-bar">
-            <button type="button" class="hud-btn" id="btnResetDefaultDataset" title="Restore default verified 2026 data">
+            <button type="button" class="hud-btn" id="btnResetDefaultDataset" title="Delete all notes">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
-              <span>RESTORE 2026 DATASET</span>
+              <span>DELETE ALL NOTES</span>
             </button>
             <button type="button" class="hud-btn btn-danger" id="btnClearMessagesOnly" title="Purge old conversation history to eliminate outdated chat logs">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -490,7 +488,7 @@
         </div>
 
         <div class="modal-footer">
-          <button class="hud-btn btn-primary" id="btnCloseDbBottom">CLOSE DATA CORE</button>
+          <button class="hud-btn btn-primary" id="btnCloseDbBottom">CLOSE</button>
         </div>
       </div>
     </div>

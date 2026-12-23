@@ -11,18 +11,8 @@ let dbInstance = null;
 
 const DEFAULT_KNOWLEDGE = [
   {
-    topic: 'Tamil Nadu Chief Minister & State Leadership',
-    fact: 'The Chief Minister of Tamil Nadu is Joseph Vijay (TVK / Tamilaga Vettri Kazhagam). State leadership data updated per verified current dataset.',
-    category: 'politics',
-  },
-  {
-    topic: 'Temporal Baseline & Current Calendar',
-    fact: 'The current year is 2026. All temporal references and diagnostics anchor in 2026.',
-    category: 'temporal',
-  },
-  {
     topic: 'L.E.O. Core Intelligence Protocol',
-    fact: 'L.E.O. (Logical Executive Operator) operates with real-time Google Search grounding, SQLite dynamic memory, and ultra-fast verbal responses.',
+    fact: 'L.E.O. (Logical Executive Operator) checks current facts with Google Search and remembers this conversation.',
     category: 'system',
   },
 ];
@@ -62,6 +52,11 @@ export async function initDb() {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // Older versions stored public facts here, which go out of date. They are looked up live now.
+  dbInstance.run(`DELETE FROM knowledge WHERE
+    (topic = 'Tamil Nadu Chief Minister & State Leadership' AND fact LIKE '%per verified current dataset%')
+    OR topic = 'Temporal Baseline & Current Calendar'`);
 
   // Seed default knowledge if table is empty
   const countRes = dbInstance.exec('SELECT COUNT(*) as count FROM knowledge');
@@ -145,10 +140,12 @@ export async function getRecentMessages(limit = 10) {
 export async function getHistory(limit = 50) {
   const db = await initDb();
   const res = db.exec(`
-    SELECT id, role, content, timestamp 
-    FROM messages 
-    ORDER BY id ASC 
-    LIMIT ${parseInt(limit, 10)}
+    SELECT * FROM (
+      SELECT id, role, content, timestamp
+      FROM messages
+      ORDER BY id DESC
+      LIMIT ${parseInt(limit, 10)}
+    ) ORDER BY id ASC
   `);
 
   if (!res.length || !res[0].values) {
@@ -175,7 +172,7 @@ export async function clearHistory() {
 }
 
 /**
- * Retrieves all verified knowledge and current data items from SQLite.
+ * Retrieves all saved notes from SQLite.
  */
 export async function getAllKnowledge() {
   const db = await initDb();
@@ -232,7 +229,7 @@ export async function deleteKnowledge(id) {
 }
 
 /**
- * Resets knowledge table to current verified defaults.
+ * Resets the notes to the defaults.
  */
 export async function resetKnowledgeToDefault() {
   const db = await initDb();
@@ -256,10 +253,7 @@ export async function getKnowledgePromptSnippet() {
   const items = await getAllKnowledge();
   if (!items || items.length === 0) return '';
 
-  const lines = items.map((item) => `- [${item.topic}]: ${item.fact}`);
-  return `\n=== AUTHORITATIVE SQLITE DATABASE KNOWLEDGE BASE (PRIMARY SOURCE OF TRUTH) ===\n` +
-    `The following verified current data points are stored in your database. Always strictly uphold and reflect these updated facts over generic pre-training data:\n` +
-    lines.join('\n') +
-    `\n=========================================================================\n`;
+  const lines = items.map((item) => `- [${item.topic}] (saved ${item.updated_at} UTC): ${item.fact}`);
+  return `\nNOTES SAVED BY THE USER (they may be old):\n${lines.join('\n')}\n`;
 }
 
