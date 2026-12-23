@@ -3,6 +3,8 @@
  * pages it used are returned so people can check them.
  */
 
+import { CONTINUE } from './build.js';
+
 export function todayText(timeZone) {
   const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' };
   try {
@@ -41,21 +43,28 @@ export function readSources(response) {
  * Tries every model with Google Search first. Only if search fails everywhere
  * does it answer without it, and then the reply is marked as not checked live.
  */
-export async function askGemini(ai, { models, contents, system, timeZone, config = {} }) {
+export async function askGemini(ai, { models, contents, system, timeZone, search = true, config = {} }) {
   let lastError;
-  for (const canSearch of [true, false]) {
+  for (const canSearch of search ? [true, false] : [false]) {
     for (const model of models) {
       try {
-        const response = await ai.models.generateContent({
+        const ask = (turns) => ai.models.generateContent({
           model,
-          contents,
+          contents: turns,
           config: {
             ...config,
-            systemInstruction: `${system}\n\n${liveRules(timeZone, canSearch)}`,
+            systemInstruction: search ? `${system}\n\n${liveRules(timeZone, canSearch)}` : system,
             ...(canSearch ? { tools: [{ googleSearch: {} }] } : {}),
           },
         });
-        const reply = response?.text?.trim();
+        let response = await ask(contents);
+        let reply = response?.text || '';
+        // A long website can need more than one answer
+        for (let part = 1; reply && part < 4 && response?.candidates?.[0]?.finishReason === 'MAX_TOKENS'; part++) {
+          response = await ask([...contents, { role: 'model', parts: [{ text: reply }] }, { role: 'user', parts: [{ text: CONTINUE }] }]);
+          reply += (response?.text || '').replace(/^\s*```[^\n`]*\n/, '');
+        }
+        reply = reply.trim();
         if (reply) return { reply, model, live: canSearch, ...readSources(response) };
       } catch (err) {
         lastError = err;

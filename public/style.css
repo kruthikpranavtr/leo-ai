@@ -2075,3 +2075,18 @@ input:checked + .slider:before {
 .answer-sources { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.15); font-size: 12px; }
 .answer-sources a { color: inherit; text-decoration: underline; overflow-wrap: anywhere; }
 .answer-sources iframe { width: 100%; height: 60px; border: 0; background: transparent; }
+
+/* Website preview in the transcript */
+.site-preview { margin: 0 0 12px; border: 1px solid var(--cyan-border); border-radius: 6px; overflow: hidden; background: #020617; }
+.site-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; }
+.site-bar button, .site-bar select, .site-problem button { min-height: 40px; padding: 0 12px; border: 1px solid var(--cyan-border); border-radius: 6px; background: rgba(15, 23, 42, 0.95); color: var(--text-primary); font: 600 0.85rem var(--font-ui); cursor: pointer; }
+.site-bar button:hover, .site-problem button:hover { border-color: var(--cyan-bright); }
+.site-bar .site-main { background: var(--cyan-bright); color: #020617; }
+.site-problem { padding: 8px 12px; background: #4c0519; color: #ffe4e6; font-size: 0.85rem; overflow-wrap: anywhere; }
+.site-problem button { margin-left: 8px; }
+.site-preview iframe { display: block; width: 100%; height: 60vh; border: 0; background: #fff; }
+.site-full { position: fixed; inset: 0; z-index: 10000; margin: 0; border-radius: 0; display: flex; flex-direction: column; }
+.site-full iframe { flex: 1; height: auto; }
+.code-block-container summary { padding: 10px 12px; cursor: pointer; color: var(--cyan-bright); font-size: 0.85rem; }
+.code-block-header { flex-wrap: wrap; gap: 6px; }
+.btn-save-code { margin-left: auto; }

@@ -38,20 +38,31 @@ export async function initDb() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       role TEXT NOT NULL,
       content TEXT NOT NULL,
-      timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+      timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+      owner TEXT NOT NULL DEFAULT 'local'
     );
   `);
+  const columns = (table) => (dbInstance.exec(`PRAGMA table_info(${table})`)[0]?.values || []).map((row) => row[1]);
+  if (!columns('messages').includes('owner')) dbInstance.run(`ALTER TABLE messages ADD COLUMN owner TEXT NOT NULL DEFAULT 'local'`);
 
-  // Create knowledge / current facts database table
+  // Older versions had one list of notes for everybody
+  if (columns('knowledge').length && !columns('knowledge').includes('owner')) dbInstance.run('ALTER TABLE knowledge RENAME TO knowledge_old');
+
+  // Notes
   dbInstance.run(`
     CREATE TABLE IF NOT EXISTS knowledge (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      topic TEXT NOT NULL UNIQUE,
+      owner TEXT NOT NULL DEFAULT 'local',
+      topic TEXT NOT NULL,
       fact TEXT NOT NULL,
       category TEXT DEFAULT 'general',
-      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (owner, topic)
     );
   `);
+  if (columns('knowledge_old').length) {
+    dbInstance.run(`INSERT OR IGNORE INTO knowledge (owner, topic, fact, category, updated_at) SELECT 'local', topic, fact, category, updated_at FROM knowledge_old; DROP TABLE knowledge_old;`);
+  }
 
   // Older versions stored public facts here, which go out of date. They are looked up live now.
   dbInstance.run(`DELETE FROM knowledge WHERE
@@ -95,10 +106,10 @@ function persistDb() {
  * @param {'user' | 'assistant'} role
  * @param {string} content
  */
-export async function saveMessage(role, content) {
+export async function saveMessage(owner, role, content) {
   const db = await initDb();
-  const stmt = db.prepare(`INSERT INTO messages (role, content, timestamp) VALUES (?, ?, datetime('now'))`);
-  stmt.run([role, content]);
+  const stmt = db.prepare(`INSERT INTO messages (owner, role, content, timestamp) VALUES (?, ?, ?, datetime('now'))`);
+  stmt.run([owner, role, content]);
   stmt.free();
   persistDb();
 }
@@ -107,14 +118,15 @@ export async function saveMessage(role, content) {
  * Retrieves the recent N messages for context memory.
  * @param {number} limit
  */
-export async function getRecentMessages(limit = 10) {
+export async function getRecentMessages(owner, limit = 10) {
   const db = await initDb();
   const res = db.exec(`
     SELECT id, role, content, timestamp 
     FROM messages 
+    WHERE owner = ?
     ORDER BY id DESC 
     LIMIT ${parseInt(limit, 10)}
-  `);
+  `, [owner]);
 
   if (!res.length || !res[0].values) {
     return [];
@@ -137,16 +149,17 @@ export async function getRecentMessages(limit = 10) {
  * Retrieves full conversation history (up to limit).
  * @param {number} limit
  */
-export async function getHistory(limit = 50) {
+export async function getHistory(owner, limit = 50) {
   const db = await initDb();
   const res = db.exec(`
     SELECT * FROM (
       SELECT id, role, content, timestamp
       FROM messages
+      WHERE owner = ?
       ORDER BY id DESC
       LIMIT ${parseInt(limit, 10)}
     ) ORDER BY id ASC
-  `);
+  `, [owner]);
 
   if (!res.length || !res[0].values) {
     return [];
@@ -165,22 +178,23 @@ export async function getHistory(limit = 50) {
 /**
  * Clears all conversation history from the database.
  */
-export async function clearHistory() {
+export async function clearHistory(owner) {
   const db = await initDb();
-  db.run(`DELETE FROM messages;`);
+  db.run(`DELETE FROM messages WHERE owner = ?`, [owner]);
   persistDb();
 }
 
 /**
  * Retrieves all saved notes from SQLite.
  */
-export async function getAllKnowledge() {
+export async function getAllKnowledge(owner) {
   const db = await initDb();
   const res = db.exec(`
     SELECT id, topic, fact, category, updated_at 
     FROM knowledge 
+    WHERE owner = ?
     ORDER BY id ASC
-  `);
+  `, [owner]);
 
   if (!res.length || !res[0].values) {
     return [];
@@ -199,18 +213,18 @@ export async function getAllKnowledge() {
 /**
  * Sets or updates a knowledge item in the database.
  */
-export async function setKnowledge(topic, fact, category = 'custom') {
+export async function setKnowledge(owner, topic, fact, category = 'custom') {
   if (!topic || !fact) return false;
   const db = await initDb();
   const stmt = db.prepare(`
-    INSERT INTO knowledge (topic, fact, category, updated_at) 
-    VALUES (?, ?, ?, datetime('now'))
-    ON CONFLICT(topic) DO UPDATE SET 
+    INSERT INTO knowledge (owner, topic, fact, category, updated_at) 
+    VALUES (?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(owner, topic) DO UPDATE SET 
       fact = excluded.fact,
       category = excluded.category,
       updated_at = datetime('now')
   `);
-  stmt.run([topic.trim(), fact.trim(), category.trim()]);
+  stmt.run([owner, topic.trim(), fact.trim(), category.trim()]);
   stmt.free();
   persistDb();
   return true;
@@ -219,10 +233,10 @@ export async function setKnowledge(topic, fact, category = 'custom') {
 /**
  * Deletes a knowledge record by ID.
  */
-export async function deleteKnowledge(id) {
+export async function deleteKnowledge(owner, id) {
   const db = await initDb();
-  const stmt = db.prepare(`DELETE FROM knowledge WHERE id = ?`);
-  stmt.run([parseInt(id, 10)]);
+  const stmt = db.prepare(`DELETE FROM knowledge WHERE id = ? AND owner = ?`);
+  stmt.run([parseInt(id, 10), owner]);
   stmt.free();
   persistDb();
   return true;
@@ -231,26 +245,26 @@ export async function deleteKnowledge(id) {
 /**
  * Resets the notes to the defaults.
  */
-export async function resetKnowledgeToDefault() {
+export async function resetKnowledgeToDefault(owner) {
   const db = await initDb();
-  db.run(`DELETE FROM knowledge;`);
+  db.run(`DELETE FROM knowledge WHERE owner = ?`, [owner]);
   for (const item of DEFAULT_KNOWLEDGE) {
     const stmt = db.prepare(`
-      INSERT INTO knowledge (topic, fact, category, updated_at) 
-      VALUES (?, ?, ?, datetime('now'))
+      INSERT INTO knowledge (owner, topic, fact, category, updated_at) 
+      VALUES (?, ?, ?, ?, datetime('now'))
     `);
-    stmt.run([item.topic, item.fact, item.category]);
+    stmt.run([owner, item.topic, item.fact, item.category]);
     stmt.free();
   }
   persistDb();
-  return getAllKnowledge();
+  return getAllKnowledge(owner);
 }
 
 /**
  * Builds an injected prompt text string summarizing all stored current facts.
  */
-export async function getKnowledgePromptSnippet() {
-  const items = await getAllKnowledge();
+export async function getKnowledgePromptSnippet(owner) {
+  const items = await getAllKnowledge(owner);
   if (!items || items.length === 0) return '';
 
   const lines = items.map((item) => `- [${item.topic}] (saved ${item.updated_at} UTC): ${item.fact}`);

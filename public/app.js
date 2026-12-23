@@ -862,12 +862,15 @@
   function parseMarkdown(text) {
     if (!text) return '';
 
-    // 1. Extract multi-line code blocks
+    // 1. Extract multi-line code blocks. The marks in their place are characters that Markdown does not use:
+    // with underscores the bold and italic rules below broke them, and no code was shown.
     const codeBlocks = [];
-    let processed = text.replace(/```([a-zA-Z0-9_\-\+]*)\n([\s\S]*?)```/g, (match, lang, code) => {
-      const id = `___CODE_BLOCK_${codeBlocks.length}___`;
+    let processed = text.replace(/```([a-zA-Z0-9_\-\+#]*)[ \t]*([^\n`]*)\n([\s\S]*?)```/g, (match, lang, info, code) => {
+      const id = `\uE000B${codeBlocks.length}\uE001`;
       codeBlocks.push({
         lang: (lang || 'code').trim().toUpperCase(),
+        name: LeoSite.fileName(lang, info),
+        named: Boolean(info.trim()),
         code: code.replace(/\r\n/g, '\n'),
       });
       return id;
@@ -876,7 +879,7 @@
     // 2. Extract inline code
     const inlineCodes = [];
     processed = processed.replace(/`([^`\n]+)`/g, (match, code) => {
-      const id = `___INLINE_CODE_${inlineCodes.length}___`;
+      const id = `\uE000I${inlineCodes.length}\uE001`;
       inlineCodes.push(escapeHtml(code));
       return id;
     });
@@ -924,7 +927,7 @@
           p.startsWith('<ul') ||
           p.startsWith('<blockquote') ||
           p.startsWith('<hr') ||
-          p.startsWith('___CODE_BLOCK_')
+          p.startsWith('\uE000B')
         ) {
           return p;
         }
@@ -934,26 +937,30 @@
 
     // 11. Restore Inline Codes
     inlineCodes.forEach((code, idx) => {
-      processed = processed.replace(new RegExp(`___INLINE_CODE_${idx}___`, 'g'), `<code class="inline-code">${code}</code>`);
+      processed = processed.replace(`\uE000I${idx}\uE001`, () => `<code class="inline-code">${code}</code>`);
     });
 
     // 12. Restore Code Blocks with HUD headers and copy buttons
     codeBlocks.forEach((block, idx) => {
       const escapedCode = escapeHtml(block.code);
       const rawAttr = encodeURIComponent(block.code);
+      const lines = block.code.split('\n').length;
+      const pre = `<pre><code class="language-${(block.lang || 'text').toLowerCase()}">${escapedCode}</code></pre>`;
       const htmlBlock = `
         <div class="code-block-container">
           <div class="code-block-header">
-            <span class="code-lang-tag">${block.lang || 'CODE'}</span>
+            <span class="code-lang-tag">${escapeHtml(block.named ? block.name : block.lang)}</span>
+            <button type="button" class="btn-copy-code btn-save-code" data-code="${rawAttr}" data-name="${escapeHtml(block.name)}">SAVE</button>
             <button type="button" class="btn-copy-code" data-code="${rawAttr}" title="Copy code to clipboard">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
               <span>COPY CODE</span>
             </button>
           </div>
-          <pre><code class="language-${(block.lang || 'text').toLowerCase()}">${escapedCode}</code></pre>
+          ${lines > 60 ? `<details><summary>Show ${lines} lines</summary>${pre}</details>` : pre}
         </div>
       `;
-      processed = processed.replace(new RegExp(`___CODE_BLOCK_${idx}___`, 'g'), htmlBlock);
+      // A function, because code can hold "$&", which has a meaning in replacement text
+      processed = processed.replace(`\uE000B${idx}\uE001`, () => htmlBlock);
     });
 
     return processed;
@@ -1517,7 +1524,7 @@
     }
 
     // 3. Query Backend /api/chat with Gemini & SQLite Memory & Language Context
-    setSystemState('thinking', 'PROCESSING // QUERYING GEMINI NEURAL NET');
+    setSystemState('thinking', 'PROCESSING // A WEBSITE CAN TAKE A FEW MINUTES');
     startSpectrumAnimation(0.6);
 
     try {
@@ -1536,7 +1543,12 @@
       stopSpectrumAnimation();
 
       if (data.success && data.reply) {
-        DOM.readoutContent.textContent = data.reply;
+        DOM.readoutContent.textContent = data.reply.replace(/```[\s\S]*?(```|$)/g, '').replace(/\n{3,}/g, '\n\n').trim();
+        // The preview of a website is in the transcript, which can be closed
+        if (LeoSite.readSite(data.reply).length) {
+          DOM.chatPanel.classList.remove('collapsed');
+          DOM.chatPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
         appendChatMessage('assistant', data.reply, undefined, buildSources(data));
         speakResponse(data.reply);
       } else {
@@ -1591,6 +1603,100 @@
     return box.childNodes.length ? box : null;
   }
 
+  // --- PREVIEW OF A WEBSITE THAT LEO BUILT ---
+  function buildSitePreview(files, openNow) {
+    let page = LeoSite.startPage(files);
+    let frame = null;
+    const box = document.createElement('div');
+    box.className = 'site-preview';
+    const bar = document.createElement('div');
+    bar.className = 'site-bar';
+    const problem = document.createElement('div');
+    problem.className = 'site-problem';
+    problem.setAttribute('role', 'alert');
+    problem.hidden = true;
+
+    function addButton(label, action, main) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      if (main) button.className = 'site-main';
+      button.onclick = action;
+      bar.appendChild(button);
+      return button;
+    }
+    function show(name) {
+      if (name) page = name;
+      problem.hidden = true;
+      frame?.remove();
+      frame = document.createElement('iframe');
+      frame.title = `Preview of ${page}`;
+      frame.setAttribute('sandbox', LeoSite.SANDBOX);
+      frame.srcdoc = LeoSite.previewPage(files, page);
+      box.appendChild(frame);
+      if (picker) picker.value = page;
+    }
+    function report(text, canFix) {
+      problem.textContent = text;
+      if (canFix) {
+        const fix = document.createElement('button');
+        fix.type = 'button';
+        fix.textContent = 'Fix it';
+        fix.onclick = () => {
+          setFull(false);
+          handleUserCommand(`Fix this error on the page ${page}: ${text}`);
+        };
+        problem.appendChild(fix);
+      }
+      problem.hidden = false;
+    }
+    function setFull(on) {
+      // On top of everything: the panels around the chat would cut off a fixed box
+      if (on) {
+        place = document.createComment('preview');
+        box.before(place);
+        document.body.appendChild(box);
+      } else if (place) {
+        place.replaceWith(box);
+        place = null;
+      }
+      box.classList.toggle('site-full', on);
+      full.textContent = on ? 'Close' : 'Full screen';
+      show();
+    }
+
+    let place = null;
+    let picker = null;
+    const pages = files.filter((f) => /\.html?$/i.test(f.name)).map((f) => f.name);
+    if (pages.length > 1) {
+      picker = document.createElement('select');
+      picker.setAttribute('aria-label', 'Page');
+      pages.forEach((name) => picker.add(new Option(name)));
+      picker.onchange = () => show(picker.value);
+      bar.appendChild(picker);
+    }
+    addButton(openNow ? 'Restart' : 'Preview', () => show());
+    const full = addButton('Full screen', () => setFull(!place));
+    addButton('New tab', () => LeoSite.openInTab(files, page));
+    addButton('Download', () => LeoSite.downloadSite(files), true);
+    box.append(bar, problem);
+
+    window.addEventListener('message', (event) => {
+      if (!frame || event.source !== frame.contentWindow || !event.data?.site) return;
+      if (event.data.error) report(String(event.data.error).slice(0, 300), true);
+      if (event.data.page) {
+        const wanted = String(event.data.page).replace(/^\.?\//, '').replace(/[?#].*$/, '');
+        if (pages.includes(wanted)) show(wanted);
+        else report(`The link to "${wanted}" leads to a page that does not exist.`, true);
+      }
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && place) setFull(false);
+    });
+    if (openNow) show();
+    return box;
+  }
+
   // --- CHAT LOG UI HELPERS ---
   function appendChatMessage(role, content, timeStr, customNode) {
     const item = document.createElement('div');
@@ -1617,8 +1723,13 @@
 
     if (role === 'assistant') {
       bubble.innerHTML = parseMarkdown(content);
+      const site = LeoSite.readSite(content);
+      if (site.length) bubble.prepend(buildSitePreview(site, !timeStr));
       // Bind copy code buttons inside this bubble
-      bubble.querySelectorAll('.btn-copy-code').forEach((btn) => {
+      bubble.querySelectorAll('.btn-save-code').forEach((btn) => {
+        btn.onclick = () => LeoSite.save(btn.dataset.name, decodeURIComponent(btn.dataset.code));
+      });
+      bubble.querySelectorAll('.btn-copy-code:not(.btn-save-code)').forEach((btn) => {
         btn.onclick = (e) => {
           e.stopPropagation();
           const rawCode = decodeURIComponent(btn.getAttribute('data-code') || '');

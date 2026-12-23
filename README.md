@@ -20,9 +20,10 @@ An intelligent, full-stack voice and text AI assistant inspired by Iron Man's JA
    - High-speed natural language processing powered by the official `@google/genai` SDK (`gemini-3.8-flash`).
    - Custom Stark Industries persona: articulate, witty, polite, and concise for voice narration.
    - Current questions (leaders, news, prices, sports) are looked up with Google Search each time, and the pages used are shown under the answer.
+   - Builds websites: say or type "build a website for..." and LEO writes the complete files, shows them in a live preview and gives a download. Ask for changes in the chat; "Fix it" sends an error on the page back to LEO.
 4. **Persistent SQLite Conversation Memory**:
    - Zero-configuration file-based SQLite database (`jarvis.sqlite`).
-   - Automatically stores every interaction with timestamps.
+   - Automatically stores every interaction with timestamps. On a public server every visitor has their own chat and notes.
    - Multi-turn conversational memory: queries include recent context so L.E.O. remembers previous exchanges.
 5. **Local Fast-Path Command System**:
    - Instant local parsing for frequent commands (e.g., *"What is the time?"*, *"What is today's date?"*, *"Open YouTube"*, *"Open GitHub"*).

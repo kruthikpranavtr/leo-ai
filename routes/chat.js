@@ -13,8 +13,37 @@ import {
 } from '../db.js';
 import '../public/calc.js';
 import { askGemini } from './live.js';
+import { BUILD_RULES, CODE_RULES, isBuildRequest } from './build.js';
+import { randomUUID } from 'node:crypto';
 
 const router = express.Router();
+
+// On the internet every visitor has their own chat and notes, kept apart by a cookie.
+// On your own computer everything belongs to one person.
+router.use((req, res, next) => {
+  if (process.env.NODE_ENV !== 'production') {
+    req.owner = 'local';
+    return next();
+  }
+  req.owner = /(?:^|;\s*)leo_id=([0-9a-f-]{36})/.exec(req.headers.cookie || '')?.[1];
+  if (!req.owner) {
+    req.owner = randomUUID();
+    res.cookie('leo_id', req.owner, { httpOnly: true, sameSite: 'lax', secure: req.secure || req.headers['x-forwarded-proto'] === 'https', maxAge: 180 * 24 * 60 * 60 * 1000 });
+  }
+  next();
+});
+
+// Limits how fast one visitor can use the server's API key
+const hits = new Map();
+router.post('/chat', (req, res, next) => {
+  const now = Date.now();
+  const recent = (hits.get(req.ip) || []).filter((time) => now - time < 60_000);
+  if (recent.length >= 20) return res.status(429).json({ success: false, error: 'Too many messages, sir. Please wait a minute.' });
+  recent.push(now);
+  if (hits.size > 5000) hits.clear();
+  hits.set(req.ip, recent);
+  next();
+});
 
 // System persona prompt for LEO (Logical Executive Operator)
 const LEO_SYSTEM_INSTRUCTION = `You are L.E.O. (Logical Executive Operator), an advanced, full-capability AI assistant with deep reasoning, coding, writing, analytical, and real-time knowledge powers—functioning at the level of ChatGPT and Gemini.
@@ -137,7 +166,7 @@ router.post('/chat', async (req, res) => {
     if (rememberMatch) {
       const topic = rememberMatch[1].trim();
       const fact = rememberMatch[2].trim();
-      await setKnowledge(topic, fact, 'user_defined');
+      await setKnowledge(req.owner, topic, fact, 'user_defined');
       replyText = `Understood, sir. I have saved your note: "${topic}" is "${fact}".`;
     }
 
@@ -178,10 +207,12 @@ router.post('/chat', async (req, res) => {
 
     // 2. Fetch recent memory from SQLite and call Gemini AI if no local fast path
     if (!replyText) {
-      const recentMessages = await getRecentMessages(10);
-      const knowledgeSnippet = await getKnowledgePromptSnippet();
+      const recentMessages = await getRecentMessages(req.owner, 10);
+      const knowledgeSnippet = await getKnowledgePromptSnippet(req.owner);
 
-      const combinedSystemInstruction = `${LEO_SYSTEM_INSTRUCTION}\n${knowledgeSnippet}`;
+      const lastAnswer = [...recentMessages].reverse().find((m) => m.role === 'assistant')?.content;
+      const building = isBuildRequest(cleanMessage, lastAnswer);
+      const combinedSystemInstruction = `${LEO_SYSTEM_INSTRUCTION}\n${CODE_RULES}\n${knowledgeSnippet}${building ? `\n${BUILD_RULES}` : ''}`;
 
       const userPromptText = (language && language !== 'en-US')
         ? `[Respond in language: ${languageName || language}]\n${cleanMessage}`
@@ -197,10 +228,12 @@ router.post('/chat', async (req, res) => {
           contents,
           system: combinedSystemInstruction,
           timeZone,
-          config: { temperature: 0.6, maxOutputTokens: 8192 },
+          search: !building,
+          config: { temperature: 0.6, maxOutputTokens: 65536 },
         });
         replyText = reply;
         extra = rest;
+        if (building) delete extra.live; // nothing to look up for a page
       } catch (aiError) {
         console.warn('Gemini could not answer:', aiError?.message);
         // Not saved to the history: it is not part of the conversation
@@ -209,8 +242,8 @@ router.post('/chat', async (req, res) => {
     }
 
     // 3. Save both user input and assistant response to SQLite database
-    await saveMessage('user', cleanMessage);
-    await saveMessage('assistant', replyText);
+    await saveMessage(req.owner, 'user', cleanMessage);
+    await saveMessage(req.owner, 'assistant', replyText);
 
     return res.json({
       success: true,
@@ -232,10 +265,10 @@ router.post('/record', async (req, res) => {
   try {
     const { userMessage, assistantReply } = req.body;
     if (userMessage) {
-      await saveMessage('user', userMessage);
+      await saveMessage(req.owner, 'user', userMessage);
     }
     if (assistantReply) {
-      await saveMessage('assistant', assistantReply);
+      await saveMessage(req.owner, 'assistant', assistantReply);
     }
     return res.json({ success: true });
   } catch (error) {
@@ -250,7 +283,7 @@ router.post('/record', async (req, res) => {
  */
 router.get('/history', async (req, res) => {
   try {
-    const history = await getHistory(50);
+    const history = await getHistory(req.owner, 50);
     return res.json({
       success: true,
       messages: history,
@@ -270,7 +303,7 @@ router.get('/history', async (req, res) => {
  */
 router.delete('/history', async (req, res) => {
   try {
-    await clearHistory();
+    await clearHistory(req.owner);
     return res.json({
       success: true,
       message: 'Memory buffers successfully purged, sir.',
@@ -290,7 +323,7 @@ router.delete('/history', async (req, res) => {
  */
 router.get('/knowledge', async (req, res) => {
   try {
-    const knowledge = await getAllKnowledge();
+    const knowledge = await getAllKnowledge(req.owner);
     return res.json({
       success: true,
       knowledge,
@@ -311,8 +344,8 @@ router.post('/knowledge', async (req, res) => {
     if (!topic || !fact) {
       return res.status(400).json({ success: false, error: 'Topic and fact content are required.' });
     }
-    await setKnowledge(topic, fact, category || 'custom');
-    const updatedKnowledge = await getAllKnowledge();
+    await setKnowledge(req.owner, topic, fact, category || 'custom');
+    const updatedKnowledge = await getAllKnowledge(req.owner);
     return res.json({
       success: true,
       message: `Knowledge topic "${topic}" saved to database successfully.`,
@@ -331,8 +364,8 @@ router.post('/knowledge', async (req, res) => {
 router.delete('/knowledge/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    await deleteKnowledge(id);
-    const updatedKnowledge = await getAllKnowledge();
+    await deleteKnowledge(req.owner, id);
+    const updatedKnowledge = await getAllKnowledge(req.owner);
     return res.json({
       success: true,
       message: 'Knowledge record deleted.',
@@ -350,7 +383,7 @@ router.delete('/knowledge/:id', async (req, res) => {
  */
 router.post('/knowledge/reset', async (req, res) => {
   try {
-    const defaultData = await resetKnowledgeToDefault();
+    const defaultData = await resetKnowledgeToDefault(req.owner);
     return res.json({
       success: true,
       message: 'Notes reset.',
