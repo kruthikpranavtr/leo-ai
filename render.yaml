@@ -1,0 +1,17 @@
+# Hosting on Render: dashboard.render.com > New > Blueprint > choose this repository.
+# Render asks for GEMINI_API_KEY: create one at https://aistudio.google.com/apikey
+services:
+  - type: web
+    name: leo-ai
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22
+      - key: GEMINI_API_KEY
+        sync: false

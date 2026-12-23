@@ -110,3 +110,8 @@ Note: the API has no login. Run it on your own machine; add authentication befor
 - `GET /api/history`: Retrieves the last 50 conversation messages from SQLite.
 - `DELETE /api/history`: Purges all messages from the SQLite database.
 - `GET /api/health`: Diagnostics endpoint confirming server and Gemini connectivity.
+
+## Put it online
+
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/kruthikpranavtr/leo-ai) reads `render.yaml` and starts the site with its server. Render asks for `GEMINI_API_KEY`.
+The free plan sleeps after 15 minutes without visitors, so the first page can take about a minute.
