@@ -1148,7 +1148,7 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           SCHEDULED REMINDER TRIGGERED
         </div>
-        <div class="reminder-task-body">"${taskText}"</div>
+        <div class="reminder-task-body">"${escapeHtml(taskText)}"</div>
       `;
 
       appendChatMessage('assistant', `Pardon the interruption, sir. This is your reminder to ${taskText}.`, undefined, alertCard);
@@ -1297,43 +1297,7 @@
       .replace(/\bsquare\s+root\s+of\b/gi, 'sqrt')
       .replace(/\bcube\s+root\s+of\b/gi, 'cbrt');
 
-    const pctMatch = clean.match(/^([\d.]+)\s*(?:%|\s*percent)\s*(?:of|\*)\s*([\d.]+)$/i);
-    if (pctMatch) {
-      const p = parseFloat(pctMatch[1]);
-      const total = parseFloat(pctMatch[2]);
-      if (!isNaN(p) && !isNaN(total)) {
-        return (p / 100) * total;
-      }
-    }
-
-    let sanitized = clean
-      .replace(/\bpi\b/gi, 'Math.PI')
-      .replace(/\be\b/gi, 'Math.E')
-      .replace(/\bsqrt\s*\(([^)]+)\)/gi, 'Math.sqrt($1)')
-      .replace(/\bsqrt\s+([\d.]+)/gi, 'Math.sqrt($1)')
-      .replace(/\bcbrt\s*\(([^)]+)\)/gi, 'Math.cbrt($1)')
-      .replace(/\bcbrt\s+([\d.]+)/gi, 'Math.cbrt($1)')
-      .replace(/\bsin\s*\(([^)]+)\)/gi, 'Math.sin($1)')
-      .replace(/\bcos\s*\(([^)]+)\)/gi, 'Math.cos($1)')
-      .replace(/\btan\s*\(([^)]+)\)/gi, 'Math.tan($1)')
-      .replace(/\babs\s*\(([^)]+)\)/gi, 'Math.abs($1)')
-      .replace(/\bround\s*\(([^)]+)\)/gi, 'Math.round($1)')
-      .replace(/\bfloor\s*\(([^)]+)\)/gi, 'Math.floor($1)')
-      .replace(/\bceil\s*\(([^)]+)\)/gi, 'Math.ceil($1)')
-      .replace(/\bln\s*\(([^)]+)\)/gi, 'Math.log($1)')
-      .replace(/\blog\s*\(([^)]+)\)/gi, 'Math.log10($1)');
-
-    const isValid = /^[0-9+\-*/%().,\sMath.PIEsqrtcbrtsincostanabsroundfloorceillog]+$/.test(sanitized);
-    if (!isValid) {
-      throw new Error('Unrecognized syntax in math expression');
-    }
-
-    const evaluated = Function(`"use strict"; return (${sanitized})`)();
-    if (typeof evaluated !== 'number' || isNaN(evaluated) || !isFinite(evaluated)) {
-      throw new Error('Computation resulted in an invalid or infinite value');
-    }
-
-    return Number(evaluated.toFixed(8));
+    return globalThis.LeoCalc.evaluate(clean);
   }
 
   function parseMathCommand(query) {
@@ -1407,7 +1371,7 @@
           SIMULATED AUDIO STREAM // UPLINK READY
         </div>
         <div class="music-track-name">
-          <span>🎵</span> <span>${rawSong}</span>
+          <span>🎵</span> <span>${escapeHtml(rawSong)}</span>
         </div>
         <div class="music-card-actions">
           <a href="${ytSearchUrl}" target="_blank" rel="noopener noreferrer" class="hud-btn-link">

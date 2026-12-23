@@ -11,6 +11,7 @@ import {
   resetKnowledgeToDefault,
   getKnowledgePromptSnippet,
 } from '../db.js';
+import '../public/calc.js';
 
 const router = express.Router();
 
@@ -126,7 +127,7 @@ async function generateLocalFallbackResponse(query, languageName = 'English') {
     console.warn('Fallback knowledge lookup error:', e);
   }
 
-  if (q.includes('hello') || q.includes('hi') || q.includes('hey') || q.includes('greetings')) {
+  if (/\b(hello|hi|hey|greetings)\b/.test(q)) {
     return 'Greetings, sir. All L.E.O. cognitive subsystems are active and at your service.';
   }
   if (q.includes('how are you') || q.includes('status')) {
@@ -198,40 +199,13 @@ router.post('/chat', async (req, res) => {
 
     // Math calculation fast path
     if (!replyText) {
-      const calcMatch = cleanMessage.match(/^(?:calculate|compute|what is|eval)\s+([0-9\s+\-*/%^().,Math.PIEsqrtcbrtsincostanabs]+)$/i);
+      const calcMatch = cleanMessage.match(/^(?:calculate|compute|what is|eval)\s+(.+?)\??$/i);
       if (calcMatch) {
         try {
-          let mathStr = calcMatch[1].replace(/×/g, '*').replace(/÷/g, '/').replace(/\^/g, '**').replace(/,/g, '').trim();
-          const pct = mathStr.match(/^([\d.]+)\s*%\s*(?:of|\*)\s*([\d.]+)$/i);
-          let resVal;
-          if (pct) {
-            resVal = (parseFloat(pct[1]) / 100) * parseFloat(pct[2]);
-          } else {
-            const sanitized = mathStr
-              .replace(/\bpi\b/gi, 'Math.PI')
-              .replace(/\be\b/gi, 'Math.E')
-              .replace(/\bsqrt\(([^)]+)\)/gi, 'Math.sqrt($1)')
-              .replace(/\bcbrt\(([^)]+)\)/gi, 'Math.cbrt($1)')
-              .replace(/\bsin\(([^)]+)\)/gi, 'Math.sin($1)')
-              .replace(/\bcos\(([^)]+)\)/gi, 'Math.cos($1)')
-              .replace(/\btan\(([^)]+)\)/gi, 'Math.tan($1)')
-              .replace(/\babs\(([^)]+)\)/gi, 'Math.abs($1)')
-              .replace(/\bround\(([^)]+)\)/gi, 'Math.round($1)')
-              .replace(/\bfloor\(([^)]+)\)/gi, 'Math.floor($1)')
-              .replace(/\bceil\(([^)]+)\)/gi, 'Math.ceil($1)')
-              .replace(/\bln\(([^)]+)\)/gi, 'Math.log($1)')
-              .replace(/\blog\(([^)]+)\)/gi, 'Math.log10($1)');
-
-            if (/^[0-9+\-*/%().,\sMath.PIEsqrtcbrtsincostanabsroundfloorceillog]+$/.test(sanitized)) {
-              resVal = Function(`"use strict"; return (${sanitized})`)();
-            }
-          }
-          if (typeof resVal === 'number' && isFinite(resVal)) {
-            const formatted = Number(resVal.toFixed(8));
-            replyText = `The calculated result of ${calcMatch[1]} is ${formatted}, sir.`;
-          }
-        } catch (err) {
-          // Fallback to Gemini
+          const result = globalThis.LeoCalc.evaluate(calcMatch[1]);
+          replyText = `The calculated result of ${calcMatch[1]} is ${result}, sir.`;
+        } catch {
+          // Not arithmetic, let Gemini answer it
         }
       }
     }

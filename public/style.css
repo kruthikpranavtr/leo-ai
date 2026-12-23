@@ -2052,3 +2052,21 @@ input:checked + .slider:before {
   .inner-tech-ring { width: 110px; height: 110px; }
   .reactor-core { width: 90px; height: 90px; }
 }
+
+/* Keep popups and header controls inside the screen */
+.modal-card { max-height: calc(100vh - 40px); }
+.modal-body { overflow-y: auto; min-height: 0; }
+.modal-header, .modal-footer { flex-shrink: 0; }
+.hud-header { flex-wrap: wrap; gap: 8px 12px; height: auto; }
+.header-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.brand-sub { white-space: nowrap; }
+.arc-section { justify-content: safe center; }
+.modal-card { border-color: var(--cyan-border); box-shadow: 0 0 40px var(--cyan-dim); }
+.arc-section { overflow-y: auto; min-height: 0; }
+.arc-section > * { flex-shrink: 0; }
+.input-form, .input-wrapper, .text-input { min-width: 0; }
+@media (max-width: 600px) {
+  .cli-prefix, .mic-btn-label, .send-btn span { display: none; }
+  .header-actions { justify-content: flex-start; margin-left: 0; width: 100%; }
+  .header-actions .hud-btn span:not(.hud-badge) { display: none; }
+}

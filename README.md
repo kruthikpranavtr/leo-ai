@@ -1,4 +1,6 @@
-# J.A.R.V.I.S. // AI Voice & Text Assistant
+# L.E.O. // AI Voice & Text Assistant
+
+L.E.O. = Logical Executive Operator.
 
 An intelligent, full-stack voice and text AI assistant inspired by Iron Man's JARVIS (Stark Industries Mark VII protocol), powered by **Google Gemini API**, browser **Web Speech API**, **Node.js/Express**, and persistent **SQLite** memory storage.
 
@@ -20,7 +22,7 @@ An intelligent, full-stack voice and text AI assistant inspired by Iron Man's JA
 4. **Persistent SQLite Conversation Memory**:
    - Zero-configuration file-based SQLite database (`jarvis.sqlite`).
    - Automatically stores every interaction with timestamps.
-   - Multi-turn conversational memory: queries include recent context so JARVIS remembers previous exchanges.
+   - Multi-turn conversational memory: queries include recent context so L.E.O. remembers previous exchanges.
 5. **Local Fast-Path Command System**:
    - Instant local parsing for frequent commands (e.g., *"What is the time?"*, *"What is today's date?"*, *"Open YouTube"*, *"Open GitHub"*).
    - Instant web application launcher without AI latency.
@@ -79,12 +81,25 @@ PORT=3000
 ### Step 4: Start the Application Server
 ```bash
 npm run dev
+# or a production build
+npm run build && npm start
 # or
 node server.js
 ```
 
 ### Step 5: Open in Your Browser
 Visit [http://localhost:3000](http://localhost:3000) in **Google Chrome** or **Microsoft Edge** (for full Web Speech API support). Allow microphone permissions when prompted, and tap the Arc Reactor or click **SPEAK** to start talking!
+
+---
+
+## Tests
+
+```bash
+npm test      # calculator parser
+npm run lint  # type check
+```
+
+Note: the API has no login. Run it on your own machine; add authentication before putting it on a public server.
 
 ---
 

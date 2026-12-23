@@ -28,7 +28,7 @@ app.use('/api', chatRouter);
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'online',
-    system: 'J.A.R.V.I.S. Core',
+    system: 'L.E.O. Core',
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
     timestamp: new Date().toISOString(),
   });
@@ -44,13 +44,13 @@ async function start() {
   try {
     // Initialize SQLite database
     await initDb();
-    console.log('[JARVIS DB] SQLite database initialized successfully.');
+    console.log('[LEO DB] SQLite database initialized successfully.');
 
     app.listen(PORT, '0.0.0.0', () => {
-      console.log(`[JARVIS SERVER] Systems online at http://localhost:${PORT}`);
+      console.log(`[LEO SERVER] Systems online at http://localhost:${PORT}`);
     });
   } catch (error) {
-    console.error('[JARVIS ERROR] Failed to start server:', error);
+    console.error('[LEO ERROR] Failed to start server:', error);
     process.exit(1);
   }
 }
