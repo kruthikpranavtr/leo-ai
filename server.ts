@@ -1,14 +1,13 @@
 import express from 'express';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import chatRouter from './routes/chat.js';
 import { initDb } from './db.js';
 
 dotenv.config();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Project root (npm scripts run from here); works in dev and in the bundled build.
+const __dirname = process.cwd();
 
 const app = express();
 const PORT = 3000;

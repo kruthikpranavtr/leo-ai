@@ -1,10 +1,9 @@
 import initSqlJs from 'sql.js';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Project root (npm scripts run from here); works in dev and in the bundled build.
+const __dirname = process.cwd();
 
 const DB_FILE = path.join(__dirname, 'jarvis.sqlite');
 
