@@ -1,0 +1,36 @@
+name: Public site
+# Builds the version that runs in the browser with the visitor's own Gemini key, and puts it on the gh-pages branch.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: site
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build:site
+      - name: Publish
+        run: |
+          touch site/.nojekyll
+          git fetch -q origin gh-pages:gh-pages || true
+          git worktree add -q ../pages gh-pages 2>/dev/null || git worktree add -q --orphan -b gh-pages ../pages
+          cd ../pages
+          git rm -rq --ignore-unmatch .
+          cp -r "$GITHUB_WORKSPACE/site/." .
+          git add -A
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git diff --cached --quiet || git commit -qm "Publish ${GITHUB_SHA::7}"
+          git push -q origin gh-pages

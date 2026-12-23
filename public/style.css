@@ -2090,3 +2090,15 @@ input:checked + .slider:before {
 .code-block-container summary { padding: 10px 12px; cursor: pointer; color: var(--cyan-bright); font-size: 0.85rem; }
 .code-block-header { flex-wrap: wrap; gap: 6px; }
 .btn-save-code { margin-left: auto; }
+
+/* Key box of the page without a server */
+.key-box { margin: auto; width: min(440px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--cyan-border-active); border-radius: 10px; background: #0b1220; color: var(--text-primary); font: 1rem/1.5 var(--font-ui); }
+.key-box::backdrop { background: rgba(0, 0, 0, 0.7); }
+.key-box h2 { margin: 0 0 8px; font-size: 1.2rem; }
+.key-box a { color: var(--cyan-bright); }
+.key-box p { margin: 10px 0 0; color: var(--cyan-bright); }
+.key-box label { display: block; margin: 14px 0 4px; }
+.key-box input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--cyan-border-active); border-radius: 6px; background: #020617; color: #fff; }
+.key-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.key-actions button { min-height: 44px; padding: 0 16px; border: 1px solid var(--cyan-border-active); border-radius: 6px; background: transparent; color: var(--text-primary); font: inherit; cursor: pointer; }
+.key-actions button:first-child { background: var(--cyan-bright); color: #020617; font-weight: 700; }

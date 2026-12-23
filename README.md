@@ -4,6 +4,8 @@ L.E.O. = Logical Executive Operator.
 
 An intelligent, full-stack voice and text AI assistant inspired by Iron Man's JARVIS (Stark Industries Mark VII protocol), powered by **Google Gemini API**, browser **Web Speech API**, **Node.js/Express**, and persistent **SQLite** memory storage.
 
+**Try it:** https://kruthikpranavtr.github.io/leo-ai/ (needs your own free Gemini key, which stays in your browser). `npm run build:site` builds this version from `public/` and `local/`.
+
 ---
 
 ## ⚡ Key Features

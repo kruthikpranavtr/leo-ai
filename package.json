@@ -8,6 +8,7 @@
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "serve": "node server.js",
+    "build:site": "node local/build-site.js",
     "lint": "tsc --noEmit",
     "test": "node --test calc.test.js live.test.js build.test.js owners.test.js"
   },
