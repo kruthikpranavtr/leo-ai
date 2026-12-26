@@ -1544,8 +1544,8 @@
 
       if (data.success && data.reply) {
         DOM.readoutContent.textContent = data.reply.replace(/```[\s\S]*?(```|$)/g, '').replace(/\n{3,}/g, '\n\n').trim();
-        // The preview of a website is in the transcript, which can be closed
-        if (LeoSite.readSite(data.reply).length) {
+        // Code and website previews are only in the transcript, which can be closed
+        if (LeoSite.readSite(data.reply).length || data.reply.includes('```')) {
           DOM.chatPanel.classList.remove('collapsed');
           DOM.chatPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
@@ -2219,6 +2219,8 @@
     });
 
     // 4. Transcript Panel Toggles
+    // On a phone or tablet the transcript covers the whole screen, so it starts closed
+    if (window.matchMedia('(max-width: 900px)').matches) DOM.chatPanel.classList.add('collapsed');
     DOM.btnToggleChat.addEventListener('click', () => {
       DOM.chatPanel.classList.toggle('collapsed');
       playTone(500, 0.05);
